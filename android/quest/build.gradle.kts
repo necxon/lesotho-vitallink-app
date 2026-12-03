@@ -580,6 +580,9 @@ dependencies {
   implementation(libs.hilt.work)
   implementation(libs.mlkit.barcode.scanning)
   implementation(libs.androidx.fragment.compose)
+  // Already on the runtime classpath via the FHIR SDK's data-capture; declared here so the
+  // replacement questionnaire edit-text widgets in ui/sdc/edittext can compile against it.
+  implementation(libs.compose.material3)
   implementation(libs.bundles.cameraX)
   implementation(libs.log4j)
 
