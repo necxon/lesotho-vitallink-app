@@ -18,23 +18,58 @@ package org.smartregister.fhircore.quest
 
 import android.util.Log
 import android.util.Log.ERROR
+import io.sentry.Breadcrumb
+import io.sentry.ScopeCallback
 import io.sentry.Sentry
+import io.sentry.SentryLevel
 import timber.log.Timber
 
+/**
+ * Forwards Timber logs to Sentry for builds without logcat access (release / tester).
+ *
+ * WARN and above become Sentry events; INFO becomes a breadcrumb so the trail leading up to an
+ * event is attached to it. VERBOSE/DEBUG are dropped.
+ *
+ * The log [message] is carried onto the event as the `log_message` extra: callers routinely put the
+ * only useful context there (e.g. `Timber.e(throwable, "Failed to render questionnaire <id>")`),
+ * and capturing the throwable alone would discard it.
+ */
 class ReleaseTree : Timber.Tree() {
 
-  override fun isLoggable(tag: String?, priority: Int): Boolean {
-    if (priority == Log.VERBOSE || priority == Log.DEBUG || priority == Log.INFO) {
+  public override fun isLoggable(tag: String?, priority: Int): Boolean {
+    if (priority == Log.VERBOSE || priority == Log.DEBUG) {
       return false
     }
     return true
   }
 
-  override fun log(priority: Int, tag: String?, message: String, throwable: Throwable?) {
-    if (priority == ERROR || priority == Log.WARN || priority == Log.ASSERT) {
-      if (throwable != null) {
-        Sentry.captureException(throwable)
-      }
+  public override fun log(priority: Int, tag: String?, message: String, throwable: Throwable?) {
+    when {
+      priority >= ERROR || priority == Log.WARN -> captureEvent(priority, tag, message, throwable)
+      else ->
+        Sentry.addBreadcrumb(
+          Breadcrumb().apply {
+            this.message = message
+            this.category = tag
+            this.level = SentryLevel.INFO
+          },
+        )
+    }
+  }
+
+  private fun captureEvent(priority: Int, tag: String?, message: String, throwable: Throwable?) {
+    val level = if (priority == Log.WARN) SentryLevel.WARNING else SentryLevel.ERROR
+    val scopeCallback = ScopeCallback { scope ->
+      scope.level = level
+      if (message.isNotBlank()) scope.setExtra("log_message", message)
+      if (!tag.isNullOrBlank()) scope.setTag("logger", tag)
+    }
+    if (throwable != null) {
+      Sentry.captureException(throwable, scopeCallback)
+    } else {
+      // Message-only logs (missing config, invalid questionnaire response, ...) never throw, but
+      // they are exactly the failures a content tester needs reported.
+      Sentry.captureMessage(message, scopeCallback)
     }
   }
 }

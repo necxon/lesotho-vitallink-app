@@ -119,6 +119,20 @@ android {
 
     create("debugNonProxy") { initWith(getByName("debug")) }
 
+    // Build for content testers: they have no logcat/adb, so BuildConfig.DEBUG must be false
+    // (QuestApplication only initialises Sentry and plants ReleaseTree on non-debug builds).
+    // Signed with the debug key so no release keystore is needed, and given its own
+    // applicationId so it installs alongside a normal build. Named "qa" rather than "tester"
+    // because AGP rejects build type names starting with "test".
+    create("qa") {
+      initWith(getByName("release"))
+      signingConfig = signingConfigs.getByName("debug")
+      matchingFallbacks += listOf("release")
+      applicationIdSuffix = ".qa"
+      versionNameSuffix = "-qa"
+      isDebuggable = false
+    }
+
     create("benchmark") {
       signingConfig = signingConfigs.getByName("debug")
       matchingFallbacks += listOf("debug")
