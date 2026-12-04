@@ -913,7 +913,7 @@ constructor(
         ResourceType.Measure.name,
         ResourceType.Basic.name,
         ResourceType.Binary.name,
-        ResourceType.Parameters,
+        ResourceType.Parameters.name,
       )
   }
 }
